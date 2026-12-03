@@ -1,0 +1,1696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CIE 9618 Trace Table Trainer &amp; Step-by-Step Visualiser</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            cambridge: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+              900: '#1e1b4b',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Custom scrollbars for code & trace table */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    .code-scroll::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    .code-scroll::-webkit-scrollbar-thumb {
+      background: #334155;
+    }
+    .code-scroll::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+
+    /* Pseudocode Syntax Highlighting */
+    .kw { color: #93c5fd; font-weight: 600; } /* Keywords: DECLARE, FOR, WHILE, IF, THEN, ELSE, ENDIF, etc. */
+    .tp { color: #5eead4; } /* Types: INTEGER, STRING, BOOLEAN, CHAR, ARRAY */
+    .fn { color: #fcd34d; } /* Built-ins: MID, LENGTH, UCASE, LCASE, DIV, MOD, OUTPUT */
+    .op { color: #f472b6; font-weight: 600; } /* Operators: <-, <>, <=, >=, = */
+    .str { color: #86efac; } /* String literals */
+    .num { color: #fdba74; } /* Numbers & Booleans */
+    .cmt { color: #64748b; font-style: italic; } /* Comments */
+
+    /* Active pseudocode execution line highlight */
+    .line-active {
+      background-color: rgba(99, 102, 241, 0.28);
+      border-left: 3px solid #818cf8;
+    }
+
+    /* Smooth cell transitions */
+    .trace-input {
+      transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .trace-input:focus {
+      outline: none;
+      box-shadow: inset 0 0 0 2px #4f46e5;
+      background-color: #eef2ff;
+    }
+
+    /* Pointer badge bounce */
+    @keyframes pulseSoft {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-2px); }
+    }
+    .pointer-badge {
+      animation: pulseSoft 1.8s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans min-h-screen flex flex-col selection:bg-indigo-200 selection:text-indigo-900">
+
+  <!-- Top Navigation Bar -->
+  <header class="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-30 shadow-md">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand / Syllabus Title -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center shadow-inner border border-indigo-400/30">
+          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M3 14h18m-9-4v8m-7 0h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-bold text-base sm:text-lg tracking-tight text-white">CIE 9618 Trace Table Studio</h1>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md text-xs font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">Paper 2 Revision</span>
+          </div>
+          <p class="text-xs text-slate-400">Cambridge International AS &amp; A Level Computer Science</p>
+        </div>
+      </div>
+
+      <!-- Problem Selector & Global Actions -->
+      <div class="flex flex-wrap items-center gap-2.5">
+        <!-- Progress Pill -->
+        <div id="progressBadge" class="hidden md:flex items-center gap-2 bg-slate-800/90 border border-slate-700 px-3 py-1.5 rounded-xl text-xs">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span class="text-slate-300">Mastered:</span>
+          <span id="masteredCount" class="font-bold text-white">0 / 6</span>
+        </div>
+
+        <!-- Problem Selector -->
+        <div class="relative">
+          <select id="problemSelect" aria-label="Select Trace Table Problem"
+            class="appearance-none bg-slate-800 hover:bg-slate-750 text-white text-xs sm:text-sm font-medium pl-3.5 pr-9 py-2 rounded-xl border border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer transition">
+          </select>
+          <svg class="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
+          </svg>
+        </div>
+
+        <!-- CIE Rules & Conventions Button -->
+        <button id="openRulesBtn" type="button"
+          class="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs sm:text-sm font-medium px-3.5 py-2 rounded-xl border border-slate-700 transition cursor-pointer">
+          <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+          </svg>
+          <span>CIE Rules</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Split-Pane Workspace -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto p-3 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+    <!-- LEFT PANEL: Problem Context, Pseudocode & Step-by-Step Visualiser (5 cols on lg) -->
+    <section class="lg:col-span-5 flex flex-col gap-4">
+
+      <!-- Problem Overview Card -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200/90 p-4 sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+          <div class="flex items-center gap-2">
+            <span id="difficultyBadge" class="px-2.5 py-0.5 rounded-lg text-xs font-semibold">Foundation</span>
+            <span id="topicBadge" class="px-2.5 py-0.5 rounded-lg text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200">String Manipulation</span>
+          </div>
+          <span id="bestScoreBadge" class="text-xs font-medium text-slate-500">Not attempted yet</span>
+        </div>
+
+        <h2 id="problemTitle" class="text-lg font-bold text-slate-900 mb-1.5">1. String Character Filter</h2>
+        <p id="problemDescription" class="text-sm text-slate-600 leading-relaxed mb-3"></p>
+
+        <!-- Initial Data / Pre-conditions Box -->
+        <div id="initialDataContainer" class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Initial State &amp; Input Data</span>
+            <span class="text-[11px] font-mono text-indigo-600 font-medium">1-Based Indexing</span>
+          </div>
+          <div id="initialDataContent" class="text-xs font-mono text-slate-800 space-y-1.5"></div>
+        </div>
+      </div>
+
+      <!-- Pseudocode Viewer Card -->
+      <div class="bg-slate-900 rounded-2xl shadow-md border border-slate-800 overflow-hidden flex flex-col flex-1 min-h-[340px]">
+        <!-- Code Header Bar -->
+        <div class="bg-slate-950 px-4 py-2.5 border-b border-slate-800 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <div class="flex gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-full bg-rose-500/80"></span>
+              <span class="w-2.5 h-2.5 rounded-full bg-amber-500/80"></span>
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-500/80"></span>
+            </div>
+            <span class="text-xs font-mono text-slate-400 ml-2">algorithm.pseudo (CIE 9618)</span>
+          </div>
+          <span id="execLineIndicator" class="hidden text-xs font-mono px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+            Line 1
+          </span>
+        </div>
+
+        <!-- Syntax Highlighted Pseudocode Lines -->
+        <div id="pseudocodeContainer" class="code-scroll p-3 sm:p-4 overflow-x-auto overflow-y-auto font-mono text-xs sm:text-[13px] leading-6 text-slate-200 flex-1 select-text">
+        </div>
+      </div>
+
+      <!-- Step-by-Step Visualiser & Memory State Card -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200/90 p-4 sm:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-indigo-600"></span>
+            <h3 class="text-sm font-bold text-slate-900">Step-by-Step Execution Visualiser</h3>
+          </div>
+          <span id="stepCounterLabel" class="text-xs font-mono font-semibold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-lg">
+            Ready (0 / 0)
+          </span>
+        </div>
+
+        <!-- Playback Controls -->
+        <div class="flex flex-wrap items-center gap-2 mb-3">
+          <button id="visResetBtn" type="button" title="Reset Visualiser"
+            class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition flex items-center gap-1 cursor-pointer">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+            </svg>
+            Reset
+          </button>
+
+          <button id="visPrevBtn" type="button" title="Previous Step"
+            class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition flex items-center gap-1 cursor-pointer disabled:opacity-40">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
+            </svg>
+            Back
+          </button>
+
+          <button id="visPlayBtn" type="button"
+            class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-sm transition flex items-center gap-1.5 cursor-pointer">
+            <svg id="playIcon" class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">
+              <path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z"/>
+            </svg>
+            <span id="playBtnText">Play Trace</span>
+          </button>
+
+          <button id="visNextBtn" type="button" title="Next Step"
+            class="px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-semibold transition flex items-center gap-1 cursor-pointer">
+            Step
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+            </svg>
+          </button>
+
+          <!-- Speed Selector -->
+          <select id="visSpeedSelect" aria-label="Playback speed"
+            class="ml-auto bg-slate-100 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:outline-none">
+            <option value="1600">0.75x</option>
+            <option value="1100" selected>1.0x</option>
+            <option value="650">1.5x</option>
+            <option value="350">2.5x</option>
+          </select>
+        </div>
+
+        <!-- Plain-English Execution Narration Box -->
+        <div id="visExplanationBox" class="bg-indigo-50/70 border border-indigo-200/80 rounded-xl p-3 text-xs sm:text-sm text-slate-700 leading-relaxed mb-3">
+          Click <strong class="text-indigo-700">Step</strong> or <strong class="text-indigo-700">Play Trace</strong> to watch how the algorithm executes line by line and populates each trace table row.
+        </div>
+
+        <!-- Live Memory & 1-Based Array Pointer Visualiser -->
+        <div id="memoryVisualiserContainer" class="space-y-3">
+          <!-- Populated dynamically with 1-based array cells + pointer badges + scalar variables -->
+        </div>
+      </div>
+
+    </section>
+
+    <!-- RIGHT PANEL: Interactive Trace Table & Diagnostic Feedback (7 cols on lg) -->
+    <section class="lg:col-span-7 flex flex-col gap-4">
+
+      <!-- Trace Table Card -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200/90 flex flex-col flex-1 overflow-hidden">
+
+        <!-- Table Toolbar -->
+        <div class="p-4 sm:px-5 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 class="text-base sm:text-lg font-bold text-slate-900">Trace Table Workspace</h2>
+              <span id="rowCountHintBadge" class="hidden px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-800 border border-indigo-200">
+                Target: 0 rows
+              </span>
+            </div>
+            <p class="text-xs text-slate-500 mt-0.5">
+              Enter values only when they change (or on each pass). Use <kbd class="px-1.5 py-0.5 bg-white border border-slate-300 rounded text-[10px] font-mono">Tab</kbd> / <kbd class="px-1.5 py-0.5 bg-white border border-slate-300 rounded text-[10px] font-mono">Arrows</kbd> to navigate.
+            </p>
+          </div>
+
+          <!-- Row Controls & Hints -->
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="toggleRowHintBtn" type="button"
+              class="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-medium transition cursor-pointer">
+              Show Row Count Hint
+            </button>
+
+            <button id="addRowBtn" type="button"
+              class="px-3 py-1.5 rounded-xl bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-semibold transition flex items-center gap-1 cursor-pointer">
+              <span>+ Add Row</span>
+            </button>
+
+            <button id="removeRowBtn" type="button"
+              class="px-3 py-1.5 rounded-xl bg-white hover:bg-rose-50 text-rose-600 border border-slate-200 text-xs font-semibold transition cursor-pointer">
+              - Remove Row
+            </button>
+          </div>
+        </div>
+
+        <!-- Scrollable Trace Table Wrapper -->
+        <div class="overflow-x-auto flex-1 relative">
+          <table id="traceTable" class="w-full border-collapse text-left">
+            <thead>
+              <tr id="traceTableHead" class="bg-slate-100 border-b-2 border-slate-300 text-slate-800 font-mono text-xs sm:text-sm">
+                <!-- Headers injected dynamically -->
+              </tr>
+            </thead>
+            <tbody id="traceTableBody" class="divide-y divide-slate-200 font-mono text-xs sm:text-sm">
+              <!-- Editable rows injected dynamically -->
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Bottom Action Bar -->
+        <div class="p-4 sm:px-5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="clearTableBtn" type="button"
+              class="px-3.5 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs sm:text-sm font-semibold transition cursor-pointer">
+              Clear Entries
+            </button>
+
+            <button id="revealSolutionBtn" type="button"
+              class="px-3.5 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs sm:text-sm font-semibold transition cursor-pointer">
+              Fill Model Solution
+            </button>
+          </div>
+
+          <button id="checkTraceBtn" type="button"
+            class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white text-xs sm:text-sm font-bold shadow-sm transition flex items-center gap-2 cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+            </svg>
+            <span>Check My Trace</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Diagnostic Grading & Feedback Panel (Hidden until checked) -->
+      <div id="feedbackPanel" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200/90 p-4 sm:p-5 transition-all">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 mb-3 border-b border-slate-200">
+          <div class="flex items-center gap-3">
+            <div id="scoreCircle" class="w-12 h-12 rounded-2xl flex items-center justify-center font-bold text-base border">
+              0%
+            </div>
+            <div>
+              <h3 id="feedbackHeading" class="text-base font-bold text-slate-900">Trace Evaluation</h3>
+              <p id="feedbackSummary" class="text-xs sm:text-sm text-slate-600"></p>
+            </div>
+          </div>
+
+          <!-- Legend -->
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <span class="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 font-medium">
+              <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Exact
+            </span>
+            <span class="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-amber-50 text-amber-700 border border-amber-200 font-medium">
+              <span class="w-2 h-2 rounded-full bg-amber-500"></span> Format Tip
+            </span>
+            <span class="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-rose-50 text-rose-700 border border-rose-200 font-medium">
+              <span class="w-2 h-2 rounded-full bg-rose-500"></span> Incorrect
+            </span>
+          </div>
+        </div>
+
+        <!-- Detailed Diagnostics List -->
+        <div id="diagnosticsList" class="space-y-2 max-h-60 overflow-y-auto pr-1 text-xs sm:text-sm">
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- CIE 9618 Rules & Exam Conventions Modal -->
+  <div id="rulesModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[88vh] flex flex-col overflow-hidden">
+      <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <span class="px-2 py-0.5 rounded bg-indigo-500 text-xs font-bold">CIE 9618</span>
+          <h3 class="font-bold text-base sm:text-lg">Exam Trace Table Rules &amp; Conventions</h3>
+        </div>
+        <button id="closeRulesBtn" type="button" class="text-slate-400 hover:text-white p-1 rounded-lg transition cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-6 overflow-y-auto space-y-4 text-sm text-slate-700 leading-relaxed">
+        <div class="p-3.5 rounded-xl bg-indigo-50 border border-indigo-200">
+          <h4 class="font-bold text-indigo-950 mb-1">1. 1-Based Array &amp; String Indexing</h4>
+          <p class="text-xs sm:text-sm text-indigo-900">
+            Unless explicitly declared with a lower bound of <code class="font-mono bg-white px-1 rounded">0</code> (e.g. <code class="font-mono bg-white px-1 rounded">ARRAY[0:5]</code>), Cambridge 9618 arrays and string functions (<code class="font-mono bg-white px-1 rounded">MID(Str, Pos, Len)</code>) start at index <strong>1</strong>.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+            <h4 class="font-bold text-slate-900 mb-1">2. <code class="font-mono text-indigo-600">DIV</code> vs <code class="font-mono text-indigo-600">/</code></h4>
+            <p class="text-xs text-slate-600">
+              <code class="font-mono">7 DIV 2</code> performs integer division and evaluates to <strong>3</strong> (truncating any decimal). Standard <code class="font-mono">7 / 2</code> evaluates to <strong>3.5</strong>.
+            </p>
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+            <h4 class="font-bold text-slate-900 mb-1">3. When to Start a New Row</h4>
+            <p class="text-xs text-slate-600">
+              Start a new row whenever a variable is overwritten within the same iteration, or on each new iteration of a loop (<code class="font-mono">FOR</code>, <code class="font-mono">WHILE</code>, <code class="font-mono">REPEAT</code>). Leave cells blank if a variable has not changed.
+            </p>
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+            <h4 class="font-bold text-slate-900 mb-1">4. Strings &amp; Characters</h4>
+            <p class="text-xs text-slate-600">
+              Write string values in double quotes (e.g. <code class="font-mono">"CAT"</code>) and characters in single or double quotes (e.g. <code class="font-mono">'A'</code> or <code class="font-mono">"A"</code>) to distinguish them from variable names.
+            </p>
+          </div>
+          <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+            <h4 class="font-bold text-slate-900 mb-1">5. Boolean Values</h4>
+            <p class="text-xs text-slate-600">
+              Write <code class="font-mono font-semibold">TRUE</code> or <code class="font-mono font-semibold">FALSE</code> in uppercase matching the CIE pseudocode standard.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-6 py-3 bg-slate-50 border-t border-slate-200 flex justify-end">
+        <button id="closeRulesFooterBtn" type="button" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold transition cursor-pointer">
+          Got it, Back to Practice
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirmation Toast / Non-blocking Notification Banner -->
+  <div id="toastBanner" class="hidden fixed bottom-5 right-5 z-50 max-w-sm bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl border border-slate-700 flex items-center gap-3 text-xs sm:text-sm">
+    <span id="toastIcon" class="w-2.5 h-2.5 rounded-full bg-indigo-400 shrink-0"></span>
+    <span id="toastMessage">Action completed.</span>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * CIE 9618 TRACE TABLE TRAINER & STEP-BY-STEP VISUALISER
+     * Authentic Cambridge International AS & A Level Computer Science (9618)
+     * ============================================================================
+     */
+
+    // ----------------------------------------------------------------------------
+    // 1. CURATED CIE 9618 PROBLEM BANK (6 Syllabus-Aligned Algorithms)
+    // ----------------------------------------------------------------------------
+    const PROBLEMS = [
+      {
+        id: 'p1-string-filter',
+        title: '1. String Manipulation & Uppercase Filter',
+        difficulty: 'Paper 2 Foundation',
+        difficultyColor: 'bg-emerald-100 text-emerald-800 border border-emerald-200',
+        topic: 'String Built-in Functions',
+        description: 'Trace the following CIE 9618 pseudocode which extracts every second character from a 1-based string, converts it to uppercase, and builds a filtered output string.',
+        initialDataHTML: `
+          <div><span class="text-slate-500">Input String:</span> <span class="font-semibold text-indigo-700">RawText &larr; "aB3dE6"</span> <span class="text-slate-400">(Length = 6, 1-indexed)</span></div>
+          <div class="flex flex-wrap gap-1.5 pt-1">
+            <span class="px-2 py-0.5 bg-white border border-slate-200 rounded text-[11px]">[1]: "a"</span>
+            <span class="px-2 py-0.5 bg-white border border-slate-200 rounded text-[11px]">[2]: "B"</span>
+            <span class="px-2 py-0.5 bg-white border border-slate-200 rounded text-[11px]">[3]: "3"</span>
+            <span class="px-2 py-0.5 bg-white border border-slate-200 rounded text-[11px]">[4]: "d"</span>
+            <span class="px-2 py-0.5 bg-white border border-slate-200 rounded text-[11px]">[5]: "E"</span>
+            <span class="px-2 py-0.5 bg-white border border-slate-200 rounded text-[11px]">[6]: "6"</span>
+          </div>
+        `,
+        pseudocode: [
+          'DECLARE RawText, Result, Ch : STRING',
+          'DECLARE Index : INTEGER',
+          'RawText <- "aB3dE6"',
+          'Result <- ""',
+          'FOR Index <- 1 TO LENGTH(RawText)',
+          '    IF Index MOD 2 = 0 THEN',
+          '        Ch <- MID(RawText, Index, 1)',
+          '        Result <- Result & UCASE(Ch)',
+          '    ENDIF',
+          'NEXT Index',
+          'OUTPUT Result'
+        ],
+        columns: ['Index', 'Ch', 'Result', 'OUTPUT'],
+        initialRow: { Index: '', Ch: '', Result: '""', OUTPUT: '' },
+        expectedRows: [
+          { Index: '1', Ch: '', Result: '', OUTPUT: '' },
+          { Index: '2', Ch: '"B"', Result: '"B"', OUTPUT: '' },
+          { Index: '3', Ch: '', Result: '', OUTPUT: '' },
+          { Index: '4', Ch: '"d"', Result: '"BD"', OUTPUT: '' },
+          { Index: '5', Ch: '', Result: '', OUTPUT: '' },
+          { Index: '6', Ch: '"6"', Result: '"BD6"', OUTPUT: '"BD6"' }
+        ],
+        cellHints: {
+          '0-Index': 'FOR loop starts at Index = 1. 1 MOD 2 = 1 (not 0), so IF branch is skipped.',
+          '1-Ch': 'When Index = 2, 2 MOD 2 = 0 is TRUE. MID("aB3dE6", 2, 1) extracts the 2nd character "B".',
+          '3-Result': 'UCASE("d") becomes "D", concatenated onto "B" to form "BD".',
+          '5-OUTPUT': 'After NEXT Index finishes at 6, OUTPUT Result prints "BD6".'
+        },
+        visualiserConfig: {
+          arrayName: 'RawText',
+          initialArray: ['"a"', '"B"', '"3"', '"d"', '"E"', '"6"'],
+          steps: [
+            { line: 4, traceRow: -1, vars: { RawText: '"aB3dE6"', Result: '""', Index: '-', Ch: '-' }, pointers: {}, array: ['"a"', '"B"', '"3"', '"d"', '"E"', '"6"'], text: 'Initialise RawText <- "aB3dE6" and Result <- "" (empty string).' },
+            { line: 6, traceRow: 0, vars: { Index: 1, Result: '""', Ch: '-' }, pointers: { Index: 1 }, array: ['"a"', '"B"', '"3"', '"d"', '"E"', '"6"'], text: 'Pass 1: Index <- 1. Check 1 MOD 2 = 0 -> FALSE. No character extracted.' },
+            { line: 8, traceRow: 1, vars: { Index: 2, Ch: '"B"', Result: '"B"' }, pointers: { Index: 2 }, array: ['"a"', '"B"', '"3"', '"d"', '"E"', '"6"'], text: 'Pass 2: Index <- 2. 2 MOD 2 = 0 -> TRUE. Ch <- MID(RawText, 2, 1) = "B". Result <- "" & UCASE("B") = "B".' },
+            { line: 6, traceRow: 2, vars: { Index: 3, Ch: '"B"', Result: '"B"' }, pointers: { Index: 3 }, array: ['"a"', '"B"', '"3"', '"d"', '"E"', '"6"'], text: 'Pass 3: Index <- 3. Check 3 MOD 2 = 0 -> FALSE. Result remains "B".' },
+            { line: 8, traceRow: 3, vars: { Index: 4, Ch: '"d"', Result: '"BD"' }, pointers: { Index: 4 }, array: ['"a"', '"B"', '"3"', '"d"', '"E"', '"6"'], text: 'Pass 4: Index <- 4. 4 MOD 2 = 0 -> TRUE. Ch <- "d". UCASE("d") = "D", so Result <- "BD".' },
+            { line: 6, traceRow: 4, vars: { Index: 5, Ch: '"d"', Result: '"BD"' }, pointers: { Index: 5 }, array: ['"a"', '"B"', '"3"', '"d"', '"E"', '"6"'], text: 'Pass 5: Index <- 5. Check 5 MOD 2 = 0 -> FALSE. Result remains "BD".' },
+            { line: 11, traceRow: 5, vars: { Index: 6, Ch: '"6"', Result: '"BD6"', OUTPUT: '"BD6"' }, pointers: { Index: 6 }, array: ['"a"', '"B"', '"3"', '"d"', '"E"', '"6"'], text: 'Pass 6: Index <- 6. Ch <- "6", Result <- "BD6". Loop terminates and OUTPUT prints "BD6".' }
+          ]
+        }
+      },
+
+      {
+        id: 'p2-bubble-sort',
+        title: '2. Optimised Bubble Sort (Early-Exit Flag)',
+        difficulty: 'Paper 2 Standard',
+        difficultyColor: 'bg-indigo-100 text-indigo-800 border border-indigo-200',
+        topic: 'Sorting & 1D Arrays',
+        description: 'Trace the optimised Bubble Sort on a 4-element 1-based integer array. A new row is recorded whenever a swap occurs or at the start of an outer pass where no swaps occur.',
+        initialDataHTML: `
+          <div><span class="text-slate-500">Declaration:</span> <span class="font-mono font-semibold text-slate-800">DECLARE Data : ARRAY[1:4] OF INTEGER</span></div>
+          <div class="flex flex-wrap gap-1.5 pt-1">
+            <span class="px-2 py-0.5 bg-white border border-slate-200 rounded text-[11px]">Data[1] = 25</span>
+            <span class="px-2 py-0.5 bg-white border border-slate-200 rounded text-[11px]">Data[2] = 14</span>
+            <span class="px-2 py-0.5 bg-white border border-slate-200 rounded text-[11px]">Data[3] = 30</span>
+            <span class="px-2 py-0.5 bg-white border border-slate-200 rounded text-[11px]">Data[4] = 19</span>
+          </div>
+        `,
+        pseudocode: [
+          'DECLARE Data : ARRAY[1:4] OF INTEGER',
+          'DECLARE Temp, Index, Upper : INTEGER',
+          'DECLARE Swapped : BOOLEAN',
+          'Upper <- 4',
+          'REPEAT',
+          '    Swapped <- FALSE',
+          '    FOR Index <- 1 TO Upper - 1',
+          '        IF Data[Index] > Data[Index + 1] THEN',
+          '            Temp <- Data[Index]',
+          '            Data[Index] <- Data[Index + 1]',
+          '            Data[Index + 1] <- Temp',
+          '            Swapped <- TRUE',
+          '        ENDIF',
+          '    NEXT Index',
+          '    Upper <- Upper - 1',
+          'UNTIL NOT Swapped OR Upper = 1'
+        ],
+        columns: ['Upper', 'Swapped', 'Index', 'Temp', 'Data[1]', 'Data[2]', 'Data[3]', 'Data[4]'],
+        initialRow: { Upper: '4', Swapped: '', Index: '', Temp: '', 'Data[1]': '25', 'Data[2]': '14', 'Data[3]': '30', 'Data[4]': '19' },
+        expectedRows: [
+          { Upper: '', Swapped: 'FALSE', Index: '1', Temp: '25', 'Data[1]': '14', 'Data[2]': '25', 'Data[3]': '', 'Data[4]': '' },
+          { Upper: '', Swapped: '', Index: '2', Temp: '', 'Data[1]': '', 'Data[2]': '', 'Data[3]': '', 'Data[4]': '' },
+          { Upper: '', Swapped: 'TRUE', Index: '3', Temp: '30', 'Data[1]': '', 'Data[2]': '', 'Data[3]': '19', 'Data[4]': '30' },
+          { Upper: '3', Swapped: 'FALSE', Index: '1', Temp: '', 'Data[1]': '', 'Data[2]': '', 'Data[3]': '', 'Data[4]': '' },
+          { Upper: '', Swapped: 'TRUE', Index: '2', Temp: '25', 'Data[1]': '', 'Data[2]': '19', 'Data[3]': '25', 'Data[4]': '' },
+          { Upper: '2', Swapped: 'FALSE', Index: '1', Temp: '', 'Data[1]': '', 'Data[2]': '', 'Data[3]': '', 'Data[4]': '' }
+        ],
+        cellHints: {
+          '0-Data[1]': 'Data[1] (25) > Data[2] (14), so they swap: Data[1] becomes 14 and Data[2] becomes 25.',
+          '1-Temp': 'When Index = 2, Data[2] (25) > Data[3] (30) is FALSE, so no swap happens.',
+          '3-Upper': 'After the first FOR loop ends, Upper <- 4 - 1 = 3. On the next REPEAT pass, Swapped resets to FALSE.',
+          '5-Swapped': 'On the 3rd outer pass (Upper = 2), Data[1] (14) > Data[2] (19) is FALSE. Swapped stays FALSE, triggering early exit!'
+        },
+        visualiserConfig: {
+          arrayName: 'Data',
+          initialArray: [25, 14, 30, 19],
+          steps: [
+            { line: 4, traceRow: -1, vars: { Upper: 4, Swapped: '-', Index: '-', Temp: '-' }, pointers: {}, array: [25, 14, 30, 19], text: 'Initial array: [25, 14, 30, 19]. Upper <- 4.' },
+            { line: 12, traceRow: 0, vars: { Upper: 4, Swapped: 'TRUE', Index: 1, Temp: 25 }, pointers: { Index: 1, 'Index+1': 2 }, array: [14, 25, 30, 19], text: 'Pass 1, Index=1: Data[1] (25) > Data[2] (14) is TRUE. Swap via Temp=25 -> [14, 25, 30, 19], Swapped <- TRUE.' },
+            { line: 8, traceRow: 1, vars: { Upper: 4, Swapped: 'TRUE', Index: 2, Temp: 25 }, pointers: { Index: 2, 'Index+1': 3 }, array: [14, 25, 30, 19], text: 'Pass 1, Index=2: Compare Data[2] (25) > Data[3] (30) -> FALSE. No swap.' },
+            { line: 12, traceRow: 2, vars: { Upper: 4, Swapped: 'TRUE', Index: 3, Temp: 30 }, pointers: { Index: 3, 'Index+1': 4 }, array: [14, 25, 19, 30], text: 'Pass 1, Index=3: Data[3] (30) > Data[4] (19) is TRUE. Swap via Temp=30 -> [14, 25, 19, 30].' },
+            { line: 8, traceRow: 3, vars: { Upper: 3, Swapped: 'FALSE', Index: 1, Temp: 30 }, pointers: { Index: 1, 'Index+1': 2 }, array: [14, 25, 19, 30], text: 'Upper decrements to 3. Pass 2 starts with Swapped <- FALSE. Index=1: 14 > 25 is FALSE.' },
+            { line: 12, traceRow: 4, vars: { Upper: 3, Swapped: 'TRUE', Index: 2, Temp: 25 }, pointers: { Index: 2, 'Index+1': 3 }, array: [14, 19, 25, 30], text: 'Pass 2, Index=2: Data[2] (25) > Data[3] (19) is TRUE. Swap via Temp=25 -> [14, 19, 25, 30], Swapped <- TRUE.' },
+            { line: 16, traceRow: 5, vars: { Upper: 2, Swapped: 'FALSE', Index: 1, Temp: 25 }, pointers: { Index: 1, 'Index+1': 2 }, array: [14, 19, 25, 30], text: 'Upper decrements to 2. Pass 3: Swapped <- FALSE. Index=1: 14 > 19 is FALSE. Upper becomes 1. UNTIL NOT Swapped OR Upper=1 terminates loop!' }
+          ]
+        }
+      },
+
+      {
+        id: 'p3-binary-search',
+        title: '3. Binary Search on a Sorted 1-Based Array',
+        difficulty: 'Paper 2 Standard',
+        difficultyColor: 'bg-indigo-100 text-indigo-800 border border-indigo-200',
+        topic: 'Searching & Integer DIV',
+        description: 'Trace a Binary Search looking for Target = 42 in a 7-element sorted 1-based array. Pay close attention to integer division (DIV 2) when calculating Mid.',
+        initialDataHTML: `
+          <div><span class="text-slate-500">Search Target:</span> <span class="font-mono font-semibold text-indigo-700">Target &larr; 42</span></div>
+          <div class="flex flex-wrap gap-1.5 pt-1">
+            <span class="px-2 py-0.5 bg-white border border-slate-200 rounded text-[11px]">[1]: 10</span>
+            <span class="px-2 py-0.5 bg-white border border-slate-200 rounded text-[11px]">[2]: 18</span>
+            <span class="px-2 py-0.5 bg-white border border-slate-200 rounded text-[11px]">[3]: 27</span>
+            <span class="px-2 py-0.5 bg-white border border-slate-200 rounded text-[11px]">[4]: 35</span>
+            <span class="px-2 py-0.5 bg-white border border-slate-200 rounded text-[11px]">[5]: 42</span>
+            <span class="px-2 py-0.5 bg-white border border-slate-200 rounded text-[11px]">[6]: 51</span>
+            <span class="px-2 py-0.5 bg-white border border-slate-200 rounded text-[11px]">[7]: 64</span>
+          </div>
+        `,
+        pseudocode: [
+          'DECLARE List : ARRAY[1:7] OF INTEGER',
+          'DECLARE Low, High, Mid, Target : INTEGER',
+          'DECLARE Found : BOOLEAN',
+          'Target <- 42',
+          'Low <- 1',
+          'High <- 7',
+          'Found <- FALSE',
+          'WHILE Low <= High AND NOT Found DO',
+          '    Mid <- (Low + High) DIV 2',
+          '    IF List[Mid] = Target THEN',
+          '        Found <- TRUE',
+          '    ELSE',
+          '        IF List[Mid] < Target THEN',
+          '            Low <- Mid + 1',
+          '        ELSE',
+          '            High <- Mid - 1',
+          '        ENDIF',
+          '    ENDIF',
+          'ENDWHILE',
+          'OUTPUT Mid'
+        ],
+        columns: ['Low', 'High', 'Mid', 'List[Mid]', 'Found', 'OUTPUT'],
+        initialRow: { Low: '1', High: '7', Mid: '', 'List[Mid]': '', Found: 'FALSE', OUTPUT: '' },
+        expectedRows: [
+          { Low: '5', High: '', Mid: '4', 'List[Mid]': '35', Found: '', OUTPUT: '' },
+          { Low: '', High: '5', Mid: '6', 'List[Mid]': '51', Found: '', OUTPUT: '' },
+          { Low: '', High: '', Mid: '5', 'List[Mid]': '42', Found: 'TRUE', OUTPUT: '5' }
+        ],
+        cellHints: {
+          '0-Mid': '(1 + 7) DIV 2 = 4. List[4] is 35.',
+          '0-Low': 'Since List[4] (35) < Target (42), Low is updated to Mid + 1 = 5.',
+          '1-Mid': '(5 + 7) DIV 2 = 6. List[6] is 51.',
+          '1-High': 'Since List[6] (51) > Target (42), High is updated to Mid - 1 = 5.',
+          '2-Mid': '(5 + 5) DIV 2 = 5. List[5] = 42 matches Target, setting Found <- TRUE!'
+        },
+        visualiserConfig: {
+          arrayName: 'List',
+          initialArray: [10, 18, 27, 35, 42, 51, 64],
+          steps: [
+            { line: 7, traceRow: -1, vars: { Target: 42, Low: 1, High: 7, Mid: '-', Found: 'FALSE' }, pointers: { Low: 1, High: 7 }, array: [10, 18, 27, 35, 42, 51, 64], text: 'Initialise Low <- 1, High <- 7, Found <- FALSE. Searching for Target = 42.' },
+            { line: 14, traceRow: 0, vars: { Target: 42, Low: 5, High: 7, Mid: 4, Found: 'FALSE' }, pointers: { Low: 5, High: 7, Mid: 4 }, array: [10, 18, 27, 35, 42, 51, 64], text: 'Iteration 1: Mid <- (1 + 7) DIV 2 = 4. List[4] = 35 < 42, so Low <- 4 + 1 = 5.' },
+            { line: 16, traceRow: 1, vars: { Target: 42, Low: 5, High: 5, Mid: 6, Found: 'FALSE' }, pointers: { Low: 5, High: 5, Mid: 6 }, array: [10, 18, 27, 35, 42, 51, 64], text: 'Iteration 2: Mid <- (5 + 7) DIV 2 = 6. List[6] = 51 > 42, so High <- 6 - 1 = 5.' },
+            { line: 20, traceRow: 2, vars: { Target: 42, Low: 5, High: 5, Mid: 5, Found: 'TRUE', OUTPUT: 5 }, pointers: { Low: 5, High: 5, Mid: 5 }, array: [10, 18, 27, 35, 42, 51, 64], text: 'Iteration 3: Mid <- (5 + 5) DIV 2 = 5. List[5] = 42 = Target! Found <- TRUE, loop ends, OUTPUT 5.' }
+          ]
+        }
+      },
+
+      {
+        id: 'p4-2d-matrix',
+        title: '4. 2D Array Diagonal & Boundary Sum',
+        difficulty: 'Paper 2 Challenge',
+        difficultyColor: 'bg-amber-100 text-amber-800 border border-amber-200',
+        topic: '2D Arrays & Nested Loops',
+        description: 'Trace an algorithm processing a 3x3 2D array Matrix[1:3, 1:3]. It sums main diagonal elements (Row = Col) into DiagSum and subtracts anti-diagonal elements where Row <> Col.',
+        initialDataHTML: `
+          <div class="mb-1"><span class="text-slate-500">2D Array:</span> <span class="font-mono font-semibold text-slate-800">Matrix : ARRAY[1:3, 1:3] OF INTEGER</span></div>
+          <div class="grid grid-cols-3 gap-1 max-w-[220px] text-center font-mono text-[11px]">
+            <div class="bg-white border border-slate-300 rounded py-0.5">[1,1]: <strong>5</strong></div>
+            <div class="bg-white border border-slate-300 rounded py-0.5">[1,2]: <strong>2</strong></div>
+            <div class="bg-white border border-slate-300 rounded py-0.5">[1,3]: <strong>4</strong></div>
+            <div class="bg-white border border-slate-300 rounded py-0.5">[2,1]: <strong>1</strong></div>
+            <div class="bg-white border border-slate-300 rounded py-0.5">[2,2]: <strong>8</strong></div>
+            <div class="bg-white border border-slate-300 rounded py-0.5">[2,3]: <strong>3</strong></div>
+            <div class="bg-white border border-slate-300 rounded py-0.5">[3,1]: <strong>6</strong></div>
+            <div class="bg-white border border-slate-300 rounded py-0.5">[3,2]: <strong>0</strong></div>
+            <div class="bg-white border border-slate-300 rounded py-0.5">[3,3]: <strong>7</strong></div>
+          </div>
+        `,
+        pseudocode: [
+          'DECLARE Matrix : ARRAY[1:3, 1:3] OF INTEGER',
+          'DECLARE Row, Col, Total : INTEGER',
+          'Total <- 0',
+          'FOR Row <- 1 TO 3',
+          '    FOR Col <- 1 TO 3',
+          '        IF Row = Col THEN',
+          '            Total <- Total + Matrix[Row, Col]',
+          '        ELSE',
+          '            IF Row + Col = 4 THEN',
+          '                Total <- Total - Matrix[Row, Col]',
+          '            ENDIF',
+          '        ENDIF',
+          '    NEXT Col',
+          'NEXT Row',
+          'OUTPUT Total'
+        ],
+        columns: ['Row', 'Col', 'Matrix[Row,Col]', 'Total', 'OUTPUT'],
+        initialRow: { Row: '', Col: '', 'Matrix[Row,Col]': '', Total: '0', OUTPUT: '' },
+        expectedRows: [
+          { Row: '1', Col: '1', 'Matrix[Row,Col]': '5', Total: '5', OUTPUT: '' },
+          { Row: '', Col: '2', 'Matrix[Row,Col]': '2', Total: '', OUTPUT: '' },
+          { Row: '', Col: '3', 'Matrix[Row,Col]': '4', Total: '1', OUTPUT: '' },
+          { Row: '2', Col: '1', 'Matrix[Row,Col]': '1', Total: '', OUTPUT: '' },
+          { Row: '', Col: '2', 'Matrix[Row,Col]': '8', Total: '9', OUTPUT: '' },
+          { Row: '', Col: '3', 'Matrix[Row,Col]': '3', Total: '', OUTPUT: '' },
+          { Row: '3', Col: '1', 'Matrix[Row,Col]': '6', Total: '3', OUTPUT: '' },
+          { Row: '', Col: '2', 'Matrix[Row,Col]': '0', Total: '', OUTPUT: '' },
+          { Row: '', Col: '3', 'Matrix[Row,Col]': '7', Total: '10', OUTPUT: '10' }
+        ],
+        cellHints: {
+          '2-Total': 'At [1,3], Row <> Col, and Row + Col = 1 + 3 = 4 is TRUE! Total <- 5 - Matrix[1,3] (4) = 1.',
+          '4-Total': 'At [2,2], Row = Col is TRUE! Total <- 1 + Matrix[2,2] (8) = 9.',
+          '6-Total': 'At [3,1], Row + Col = 4 is TRUE! Total <- 9 - Matrix[3,1] (6) = 3.',
+          '8-OUTPUT': 'At [3,3], Total <- 3 + 7 = 10. Nested loops complete and OUTPUT prints 10.'
+        },
+        visualiserConfig: {
+          arrayName: 'Matrix (Row-Major)',
+          initialArray: ['[1,1]=5', '[1,2]=2', '[1,3]=4', '[2,1]=1', '[2,2]=8', '[2,3]=3', '[3,1]=6', '[3,2]=0', '[3,3]=7'],
+          steps: [
+            { line: 3, traceRow: -1, vars: { Total: 0, Row: '-', Col: '-' }, pointers: {}, array: ['[1,1]=5', '[1,2]=2', '[1,3]=4', '[2,1]=1', '[2,2]=8', '[2,3]=3', '[3,1]=6', '[3,2]=0', '[3,3]=7'], text: 'Initialise Total <- 0 before entering nested Row and Col loops.' },
+            { line: 7, traceRow: 0, vars: { Row: 1, Col: 1, 'Matrix[Row,Col]': 5, Total: 5 }, pointers: { '[1,1]': 1 }, array: ['[1,1]=5', '[1,2]=2', '[1,3]=4', '[2,1]=1', '[2,2]=8', '[2,3]=3', '[3,1]=6', '[3,2]=0', '[3,3]=7'], text: 'Row=1, Col=1: Row = Col is TRUE. Total <- 0 + 5 = 5.' },
+            { line: 9, traceRow: 1, vars: { Row: 1, Col: 2, 'Matrix[Row,Col]': 2, Total: 5 }, pointers: { '[1,2]': 2 }, array: ['[1,1]=5', '[1,2]=2', '[1,3]=4', '[2,1]=1', '[2,2]=8', '[2,3]=3', '[3,1]=6', '[3,2]=0', '[3,3]=7'], text: 'Row=1, Col=2: Row <> Col and 1+2 <> 4. Total stays 5.' },
+            { line: 10, traceRow: 2, vars: { Row: 1, Col: 3, 'Matrix[Row,Col]': 4, Total: 1 }, pointers: { '[1,3]': 3 }, array: ['[1,1]=5', '[1,2]=2', '[1,3]=4', '[2,1]=1', '[2,2]=8', '[2,3]=3', '[3,1]=6', '[3,2]=0', '[3,3]=7'], text: 'Row=1, Col=3: Row + Col = 4 is TRUE. Total <- 5 - 4 = 1.' },
+            { line: 9, traceRow: 3, vars: { Row: 2, Col: 1, 'Matrix[Row,Col]': 1, Total: 1 }, pointers: { '[2,1]': 4 }, array: ['[1,1]=5', '[1,2]=2', '[1,3]=4', '[2,1]=1', '[2,2]=8', '[2,3]=3', '[3,1]=6', '[3,2]=0', '[3,3]=7'], text: 'Row=2, Col=1: Neither condition holds. Total remains 1.' },
+            { line: 7, traceRow: 4, vars: { Row: 2, Col: 2, 'Matrix[Row,Col]': 8, Total: 9 }, pointers: { '[2,2]': 5 }, array: ['[1,1]=5', '[1,2]=2', '[1,3]=4', '[2,1]=1', '[2,2]=8', '[2,3]=3', '[3,1]=6', '[3,2]=0', '[3,3]=7'], text: 'Row=2, Col=2: Row = Col is TRUE. Total <- 1 + 8 = 9.' },
+            { line: 9, traceRow: 5, vars: { Row: 2, Col: 3, 'Matrix[Row,Col]': 3, Total: 9 }, pointers: { '[2,3]': 6 }, array: ['[1,1]=5', '[1,2]=2', '[1,3]=4', '[2,1]=1', '[2,2]=8', '[2,3]=3', '[3,1]=6', '[3,2]=0', '[3,3]=7'], text: 'Row=2, Col=3: Neither condition holds. Total remains 9.' },
+            { line: 10, traceRow: 6, vars: { Row: 3, Col: 1, 'Matrix[Row,Col]': 6, Total: 3 }, pointers: { '[3,1]': 7 }, array: ['[1,1]=5', '[1,2]=2', '[1,3]=4', '[2,1]=1', '[2,2]=8', '[2,3]=3', '[3,1]=6', '[3,2]=0', '[3,3]=7'], text: 'Row=3, Col=1: Row + Col = 4 is TRUE. Total <- 9 - 6 = 3.' },
+            { line: 9, traceRow: 7, vars: { Row: 3, Col: 2, 'Matrix[Row,Col]': 0, Total: 3 }, pointers: { '[3,2]': 8 }, array: ['[1,1]=5', '[1,2]=2', '[1,3]=4', '[2,1]=1', '[2,2]=8', '[2,3]=3', '[3,1]=6', '[3,2]=0', '[3,3]=7'], text: 'Row=3, Col=2: Neither condition holds. Total remains 3.' },
+            { line: 15, traceRow: 8, vars: { Row: 3, Col: 3, 'Matrix[Row,Col]': 7, Total: 10, OUTPUT: 10 }, pointers: { '[3,3]': 9 }, array: ['[1,1]=5', '[1,2]=2', '[1,3]=4', '[2,1]=1', '[2,2]=8', '[2,3]=3', '[3,1]=6', '[3,2]=0', '[3,3]=7'], text: 'Row=3, Col=3: Row = Col is TRUE. Total <- 3 + 7 = 10. Loop ends, OUTPUT 10.' }
+          ]
+        }
+      },
+
+      {
+        id: 'p5-circular-queue',
+        title: '5. Circular Queue Pointer Manipulation',
+        difficulty: 'Paper 2 Challenge',
+        difficultyColor: 'bg-amber-100 text-amber-800 border border-amber-200',
+        topic: 'Abstract Data Types (ADT)',
+        description: 'Trace Enqueue and Dequeue operations on a 1-based Circular Queue Queue[1:4] of maximum size 4. Notice how pointers wrap around from 4 back to 1.',
+        initialDataHTML: `
+          <div><span class="text-slate-500">Queue State:</span> <span class="font-mono font-semibold text-slate-800">MaxSize = 4, Head = 3, Tail = 4, NumItems = 2</span></div>
+          <div class="flex flex-wrap gap-1.5 pt-1">
+            <span class="px-2 py-0.5 bg-white border border-slate-200 rounded text-[11px]">[1]: ""</span>
+            <span class="px-2 py-0.5 bg-white border border-slate-200 rounded text-[11px]">[2]: ""</span>
+            <span class="px-2 py-0.5 bg-white border border-slate-200 rounded text-[11px]">[3]: "P" (Head)</span>
+            <span class="px-2 py-0.5 bg-white border border-slate-200 rounded text-[11px]">[4]: "Q" (Tail)</span>
+          </div>
+        `,
+        pseudocode: [
+          'DECLARE Queue : ARRAY[1:4] OF STRING',
+          'DECLARE Head, Tail, NumItems, Step : INTEGER',
+          'DECLARE Item : STRING',
+          '// Initial: Queue[3]="P", Queue[4]="Q", Head=3, Tail=4, NumItems=2',
+          'FOR Step <- 1 TO 3',
+          '    IF Step <> 2 THEN',
+          '        Tail <- Tail + 1',
+          '        IF Tail > 4 THEN Tail <- 1 ENDIF',
+          '        Queue[Tail] <- "X" & NUM_TO_STR(Step)',
+          '        NumItems <- NumItems + 1',
+          '    ELSE',
+          '        Item <- Queue[Head]',
+          '        Head <- Head + 1',
+          '        IF Head > 4 THEN Head <- 1 ENDIF',
+          '        NumItems <- NumItems - 1',
+          '        OUTPUT Item',
+          '    ENDIF',
+          'NEXT Step'
+        ],
+        columns: ['Step', 'Head', 'Tail', 'NumItems', 'Item', 'Queue[1]', 'Queue[2]', 'Queue[3]', 'Queue[4]', 'OUTPUT'],
+        initialRow: { Step: '', Head: '3', Tail: '4', NumItems: '2', Item: '', 'Queue[1]': '""', 'Queue[2]': '""', 'Queue[3]': '"P"', 'Queue[4]': '"Q"', OUTPUT: '' },
+        expectedRows: [
+          { Step: '1', Head: '', Tail: '1', NumItems: '3', Item: '', 'Queue[1]': '"X1"', 'Queue[2]': '', 'Queue[3]': '', 'Queue[4]': '', OUTPUT: '' },
+          { Step: '2', Head: '4', Tail: '', NumItems: '2', Item: '"P"', 'Queue[1]': '', 'Queue[2]': '', 'Queue[3]': '', 'Queue[4]': '', OUTPUT: '"P"' },
+          { Step: '3', Head: '', Tail: '2', NumItems: '3', Item: '', 'Queue[1]': '', 'Queue[2]': '"X3"', 'Queue[3]': '', 'Queue[4]': '', OUTPUT: '' }
+        ],
+        cellHints: {
+          '0-Tail': 'Tail was 4. Tail + 1 = 5 > 4, so Tail wraps around to 1!',
+          '0-Queue[1]': '"X" & NUM_TO_STR(1) produces "X1", stored at Queue[1].',
+          '1-Item': 'Step = 2 triggers the ELSE (Dequeue) branch: Item <- Queue[3] ("P"), Head advances to 4, and "P" is output.'
+        },
+        visualiserConfig: {
+          arrayName: 'Queue',
+          initialArray: ['""', '""', '"P"', '"Q"'],
+          steps: [
+            { line: 4, traceRow: -1, vars: { Head: 3, Tail: 4, NumItems: 2, Item: '-' }, pointers: { Head: 3, Tail: 4 }, array: ['""', '""', '"P"', '"Q"'], text: 'Initial circular queue: Head=3 ("P"), Tail=4 ("Q"), NumItems=2.' },
+            { line: 10, traceRow: 0, vars: { Step: 1, Head: 3, Tail: 1, NumItems: 3, Item: '-' }, pointers: { Head: 3, Tail: 1 }, array: ['"X1"', '""', '"P"', '"Q"'], text: 'Step 1 (Enqueue): Tail wraps 4 -> 1. Queue[1] <- "X1", NumItems <- 3.' },
+            { line: 16, traceRow: 1, vars: { Step: 2, Head: 4, Tail: 1, NumItems: 2, Item: '"P"', OUTPUT: '"P"' }, pointers: { Head: 4, Tail: 1 }, array: ['"X1"', '""', '"P"', '"Q"'], text: 'Step 2 (Dequeue): Item <- Queue[3] ("P"), Head advances to 4, NumItems <- 2, OUTPUT "P".' },
+            { line: 10, traceRow: 2, vars: { Step: 3, Head: 4, Tail: 2, NumItems: 3, Item: '"P"' }, pointers: { Head: 4, Tail: 2 }, array: ['"X1"', '"X3"', '"P"', '"Q"'], text: 'Step 3 (Enqueue): Tail advances 1 -> 2. Queue[2] <- "X3", NumItems <- 3.' }
+          ]
+        }
+      },
+
+      {
+        id: 'p6-insertion-sort',
+        title: '6. Insertion Sort on 1-Based Array',
+        difficulty: 'Paper 2 Challenge',
+        difficultyColor: 'bg-rose-100 text-rose-800 border border-rose-200',
+        topic: 'Insertion Sort & Shifting',
+        description: 'Trace Insertion Sort on a 4-element 1-based array Scores[1:4]. Record a row for each outer pass (I = 2 to 4) showing the resulting array state after Key is inserted.',
+        initialDataHTML: `
+          <div><span class="text-slate-500">Declaration:</span> <span class="font-mono font-semibold text-slate-800">DECLARE Scores : ARRAY[1:4] OF INTEGER</span></div>
+          <div class="flex flex-wrap gap-1.5 pt-1">
+            <span class="px-2 py-0.5 bg-white border border-slate-200 rounded text-[11px]">Scores[1] = 40</span>
+            <span class="px-2 py-0.5 bg-white border border-slate-200 rounded text-[11px]">Scores[2] = 15</span>
+            <span class="px-2 py-0.5 bg-white border border-slate-200 rounded text-[11px]">Scores[3] = 30</span>
+            <span class="px-2 py-0.5 bg-white border border-slate-200 rounded text-[11px]">Scores[4] = 10</span>
+          </div>
+        `,
+        pseudocode: [
+          'DECLARE Scores : ARRAY[1:4] OF INTEGER',
+          'DECLARE I, J, Key : INTEGER',
+          'FOR I <- 2 TO 4',
+          '    Key <- Scores[I]',
+          '    J <- I - 1',
+          '    WHILE J >= 1 AND Scores[J] > Key DO',
+          '        Scores[J + 1] <- Scores[J]',
+          '        J <- J - 1',
+          '    ENDWHILE',
+          '    Scores[J + 1] <- Key',
+          'NEXT I'
+        ],
+        columns: ['I', 'Key', 'J', 'Scores[1]', 'Scores[2]', 'Scores[3]', 'Scores[4]'],
+        initialRow: { I: '', Key: '', J: '', 'Scores[1]': '40', 'Scores[2]': '15', 'Scores[3]': '30', 'Scores[4]': '10' },
+        expectedRows: [
+          { I: '2', Key: '15', J: '0', 'Scores[1]': '15', 'Scores[2]': '40', 'Scores[3]': '', 'Scores[4]': '' },
+          { I: '3', Key: '30', J: '1', 'Scores[1]': '', 'Scores[2]': '30', 'Scores[3]': '40', 'Scores[4]': '' },
+          { I: '4', Key: '10', J: '0', 'Scores[1]': '10', 'Scores[2]': '15', 'Scores[3]': '30', 'Scores[4]': '40' }
+        ],
+        cellHints: {
+          '0-J': 'For I = 2, Key = 15. Scores[1] (40) > 15 shifts to Scores[2], and J decrements from 1 to 0. Then Scores[0 + 1] <- 15.',
+          '1-J': 'For I = 3, Key = 30. Scores[2] (40) > 30 shifts to Scores[3], J becomes 1. Scores[1] (15) > 30 is FALSE, so loop stops at J = 1.',
+          '2-Scores[1]': 'For I = 4, Key = 10 shifts all three sorted elements right, placing 10 at Scores[1].'
+        },
+        visualiserConfig: {
+          arrayName: 'Scores',
+          initialArray: [40, 15, 30, 10],
+          steps: [
+            { line: 2, traceRow: -1, vars: { I: '-', Key: '-', J: '-' }, pointers: {}, array: [40, 15, 30, 10], text: 'Initial array: [40, 15, 30, 10]. Insertion Sort starts at I = 2.' },
+            { line: 10, traceRow: 0, vars: { I: 2, Key: 15, J: 0 }, pointers: { I: 2, 'Insert(J+1)': 1 }, array: [15, 40, 30, 10], text: 'I=2, Key=15: 40 shifts right to Scores[2], J becomes 0, Scores[1] <- 15. Array: [15, 40, 30, 10].' },
+            { line: 10, traceRow: 1, vars: { I: 3, Key: 30, J: 1 }, pointers: { I: 3, 'Insert(J+1)': 2 }, array: [15, 30, 40, 10], text: 'I=3, Key=30: 40 shifts right to Scores[3], J stops at 1 (since 15 < 30), Scores[2] <- 30. Array: [15, 30, 40, 10].' },
+            { line: 10, traceRow: 2, vars: { I: 4, Key: 10, J: 0 }, pointers: { I: 4, 'Insert(J+1)': 1 }, array: [10, 15, 30, 40], text: 'I=4, Key=10: 40, 30, and 15 all shift right; J becomes 0; Scores[1] <- 10. Sorted: [10, 15, 30, 40].' }
+          ]
+        }
+      }
+    ];
+
+    // ----------------------------------------------------------------------------
+    // 2. APPLICATION STATE & LOCALSTORAGE PERSISTENCE
+    // ----------------------------------------------------------------------------
+    const STORAGE_KEY = 'cie_9618_trace_progress_v1';
+
+    const state = {
+      currentProblemIndex: 0,
+      userRows: [], // Array of objects mapping colName -> string value
+      showRowHint: false,
+      progress: loadProgress(),
+      // Visualiser state
+      visStepIndex: -1,
+      visTimer: null,
+      isPlaying: false
+    };
+
+    function loadProgress() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : {};
+      } catch (e) {
+        return {};
+      }
+    }
+
+    function saveProgress() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.progress));
+      } catch (e) {
+        // Ignore storage errors in restricted environments
+      }
+      updateMasteryHeader();
+    }
+
+    // ----------------------------------------------------------------------------
+    // 3. DOM ELEMENT REFERENCES
+    // ----------------------------------------------------------------------------
+    const el = {
+      problemSelect: document.getElementById('problemSelect'),
+      masteredCount: document.getElementById('masteredCount'),
+      difficultyBadge: document.getElementById('difficultyBadge'),
+      topicBadge: document.getElementById('topicBadge'),
+      bestScoreBadge: document.getElementById('bestScoreBadge'),
+      problemTitle: document.getElementById('problemTitle'),
+      problemDescription: document.getElementById('problemDescription'),
+      initialDataContent: document.getElementById('initialDataContent'),
+      pseudocodeContainer: document.getElementById('pseudocodeContainer'),
+      execLineIndicator: document.getElementById('execLineIndicator'),
+      // Visualiser
+      stepCounterLabel: document.getElementById('stepCounterLabel'),
+      visResetBtn: document.getElementById('visResetBtn'),
+      visPrevBtn: document.getElementById('visPrevBtn'),
+      visPlayBtn: document.getElementById('visPlayBtn'),
+      playBtnText: document.getElementById('playBtnText'),
+      visNextBtn: document.getElementById('visNextBtn'),
+      visSpeedSelect: document.getElementById('visSpeedSelect'),
+      visExplanationBox: document.getElementById('visExplanationBox'),
+      memoryVisualiserContainer: document.getElementById('memoryVisualiserContainer'),
+      // Trace Table
+      rowCountHintBadge: document.getElementById('rowCountHintBadge'),
+      toggleRowHintBtn: document.getElementById('toggleRowHintBtn'),
+      addRowBtn: document.getElementById('addRowBtn'),
+      removeRowBtn: document.getElementById('removeRowBtn'),
+      traceTableHead: document.getElementById('traceTableHead'),
+      traceTableBody: document.getElementById('traceTableBody'),
+      clearTableBtn: document.getElementById('clearTableBtn'),
+      revealSolutionBtn: document.getElementById('revealSolutionBtn'),
+      checkTraceBtn: document.getElementById('checkTraceBtn'),
+      // Feedback
+      feedbackPanel: document.getElementById('feedbackPanel'),
+      scoreCircle: document.getElementById('scoreCircle'),
+      feedbackHeading: document.getElementById('feedbackHeading'),
+      feedbackSummary: document.getElementById('feedbackSummary'),
+      diagnosticsList: document.getElementById('diagnosticsList'),
+      // Modal & Toast
+      rulesModal: document.getElementById('rulesModal'),
+      openRulesBtn: document.getElementById('openRulesBtn'),
+      closeRulesBtn: document.getElementById('closeRulesBtn'),
+      closeRulesFooterBtn: document.getElementById('closeRulesFooterBtn'),
+      toastBanner: document.getElementById('toastBanner'),
+      toastMessage: document.getElementById('toastMessage')
+    };
+
+    // ----------------------------------------------------------------------------
+    // 4. CIE 9618 PSEUDOCODE SYNTAX HIGHLIGHTER
+    // ----------------------------------------------------------------------------
+    function highlightCIEPseudocode(line) {
+      // Escape HTML first
+      let escaped = line
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+
+      // Handle comments
+      if (escaped.trim().startsWith('//')) {
+        return `<span class="cmt">${escaped}</span>`;
+      }
+
+      // Tokenize strings so we don't highlight keywords inside string literals
+      const strings = [];
+      escaped = escaped.replace(/"([^"]*)"/g, (match) => {
+        strings.push(`<span class="str">${match}</span>`);
+        return `___STR_${strings.length - 1}___`;
+      });
+
+      // Highlight assignment arrow & comparison operators
+      escaped = escaped.replace(/&lt;-|&lt;&gt;|&lt;=|&gt;=|&lt;|&gt;/g, (m) => `<span class="op">${m}</span>`);
+
+      // Highlight CIE Keywords
+      const keywords = /\b(DECLARE|CONSTANT|ARRAY|OF|FOR|TO|STEP|NEXT|WHILE|DO|ENDWHILE|REPEAT|UNTIL|IF|THEN|ELSE|ENDIF|CASE|OTHERWISE|ENDCASE|PROCEDURE|ENDPROCEDURE|FUNCTION|ENDFUNCTION|RETURNS|RETURN|AND|OR|NOT)\b/g;
+      escaped = escaped.replace(keywords, '<span class="kw">$1</span>');
+
+      // Highlight Data Types
+      const types = /\b(INTEGER|REAL|STRING|CHAR|BOOLEAN)\b/g;
+      escaped = escaped.replace(types, '<span class="tp">$1</span>');
+
+      // Highlight Built-in CIE Functions & Operators
+      const builtins = /\b(LENGTH|MID|LEFT|RIGHT|UCASE|LCASE|NUM_TO_STR|STR_TO_NUM|DIV|MOD|OUTPUT|INPUT)\b/g;
+      escaped = escaped.replace(builtins, '<span class="fn">$1</span>');
+
+      // Highlight Numbers & Booleans
+      escaped = escaped.replace(/\b(\d+|TRUE|FALSE)\b/g, '<span class="num">$1</span>');
+
+      // Restore string literals
+      escaped = escaped.replace(/___STR_(\d+)___/g, (_, idx) => strings[Number(idx)]);
+
+      return escaped;
+    }
+
+    // ----------------------------------------------------------------------------
+    // 5. PROBLEM INITIALISATION & RENDERING
+    // ----------------------------------------------------------------------------
+    function initProblemSelector() {
+      el.problemSelect.innerHTML = '';
+      PROBLEMS.forEach((prob, idx) => {
+        const opt = document.createElement('option');
+        opt.value = idx;
+        const best = state.progress[prob.id];
+        const statusMark = best && best >= 90 ? '✓ ' : '';
+        opt.textContent = `${statusMark}${prob.title} (${prob.difficulty.replace('Paper 2 ', '')})`;
+        el.problemSelect.appendChild(opt);
+      });
+      updateMasteryHeader();
+    }
+
+    function updateMasteryHeader() {
+      const mastered = PROBLEMS.filter(p => (state.progress[p.id] || 0) >= 90).length;
+      el.masteredCount.textContent = `${mastered} / ${PROBLEMS.length}`;
+    }
+
+    function loadProblem(index) {
+      stopVisualiserPlayback();
+      state.currentProblemIndex = index;
+      state.visStepIndex = -1;
+      const prob = PROBLEMS[index];
+
+      // Update Metadata UI
+      el.problemTitle.textContent = prob.title;
+      el.difficultyBadge.textContent = prob.difficulty;
+      el.difficultyBadge.className = `px-2.5 py-0.5 rounded-lg text-xs font-semibold ${prob.difficultyColor}`;
+      el.topicBadge.textContent = prob.topic;
+      el.problemDescription.textContent = prob.description;
+      el.initialDataContent.innerHTML = prob.initialDataHTML;
+
+      // Best score display
+      const best = state.progress[prob.id];
+      if (best !== undefined) {
+        el.bestScoreBadge.innerHTML = `Best Score: <strong class="${best >= 90 ? 'text-emerald-600' : 'text-indigo-600'}">${best}%</strong>`;
+      } else {
+        el.bestScoreBadge.textContent = 'Not attempted yet';
+      }
+
+      // Render Pseudocode with line numbers
+      renderPseudocode(prob, -1);
+
+      // Update Row Hint
+      el.rowCountHintBadge.textContent = `Target: ${prob.expectedRows.length} execution rows`;
+      el.rowCountHintBadge.classList.toggle('hidden', !state.showRowHint);
+
+      // Initialise userRows with empty rows matching expected length (or minimum 4 rows so student thinks)
+      const initialBlankCount = Math.max(4, prob.expectedRows.length);
+      state.userRows = Array.from({ length: initialBlankCount }, () => {
+        const emptyObj = {};
+        prob.columns.forEach(c => { emptyObj[c] = ''; });
+        return emptyObj;
+      });
+
+      // Render Trace Table
+      renderTraceTable();
+
+      // Hide previous feedback panel
+      el.feedbackPanel.classList.add('hidden');
+
+      // Reset Visualiser Display
+      resetVisualiserUI();
+    }
+
+    function renderPseudocode(prob, activeLineNumber) {
+      el.pseudocodeContainer.innerHTML = prob.pseudocode.map((rawLine, idx) => {
+        const lineNum = idx + 1;
+        const isActive = lineNum === activeLineNumber;
+        return `
+          <div id="code-line-${lineNum}" class="flex items-start px-2 py-0.5 rounded-md transition-colors ${isActive ? 'line-active' : 'hover:bg-slate-800/50'}">
+            <span class="w-8 shrink-0 text-right pr-3 select-none text-slate-500 text-xs leading-6">${lineNum}</span>
+            <pre class="whitespace-pre font-mono flex-1 leading-6">${highlightCIEPseudocode(rawLine)}</pre>
+          </div>
+        `;
+      }).join('');
+
+      if (activeLineNumber > 0) {
+        el.execLineIndicator.textContent = `Executing Line ${activeLineNumber}`;
+        el.execLineIndicator.classList.remove('hidden');
+        const activeEl = document.getElementById(`code-line-${activeLineNumber}`);
+        if (activeEl) {
+          activeEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }
+      } else {
+        el.execLineIndicator.classList.add('hidden');
+      }
+    }
+
+    // ----------------------------------------------------------------------------
+    // 6. INTERACTIVE TRACE TABLE RENDERING & KEYBOARD NAVIGATION
+    // ----------------------------------------------------------------------------
+    function renderTraceTable() {
+      const prob = PROBLEMS[state.currentProblemIndex];
+
+      // Render Table Header
+      el.traceTableHead.innerHTML = `
+        <th class="py-2.5 px-2.5 text-center text-xs font-semibold text-slate-500 border-r border-slate-300 w-12 select-none">#</th>
+        ${prob.columns.map(col => `
+          <th class="py-2.5 px-3 text-center font-bold text-slate-800 border-r border-slate-300 last:border-r-0 whitespace-nowrap">
+            ${col}
+          </th>
+        `).join('')}
+      `;
+
+      // Render Initial State Row (Read-only CIE convention row)
+      let bodyHTML = `
+        <tr class="bg-slate-100/90 text-slate-600 border-b-2 border-slate-300">
+          <td class="py-2 px-2 text-center text-[11px] font-semibold text-slate-500 border-r border-slate-200 select-none" title="Initial state before loop execution">Init</td>
+          ${prob.columns.map(col => {
+            const initVal = prob.initialRow[col] || '';
+            return `
+              <td class="py-2 px-3 text-center font-mono text-xs font-semibold text-slate-700 border-r border-slate-200 last:border-r-0 select-all">
+                ${initVal !== '' ? initVal : '<span class="text-slate-300">&mdash;</span>'}
+              </td>
+            `;
+          }).join('')}
+        </tr>
+      `;
+
+      // Render Editable Student Rows
+      state.userRows.forEach((rowObj, rIdx) => {
+        const isVisActiveRow = (state.visStepIndex >= 0 &&
+          prob.visualiserConfig.steps[state.visStepIndex] &&
+          prob.visualiserConfig.steps[state.visStepIndex].traceRow === rIdx);
+
+        bodyHTML += `
+          <tr id="trace-row-${rIdx}" class="${isVisActiveRow ? 'bg-indigo-50/90 ring-1 ring-inset ring-indigo-300' : 'bg-white hover:bg-slate-50/70'} transition-colors">
+            <td class="py-1.5 px-2 text-center text-xs font-medium text-slate-400 border-r border-slate-200 select-none">${rIdx + 1}</td>
+            ${prob.columns.map((col, cIdx) => {
+              const val = rowObj[col] ?? '';
+              return `
+                <td class="p-0 border-r border-slate-200 last:border-r-0 relative">
+                  <input
+                    type="text"
+                    data-row="${rIdx}"
+                    data-col="${cIdx}"
+                    data-colname="${col}"
+                    value="${escapeAttr(val)}"
+                    aria-label="Row ${rIdx + 1}, Column ${col}"
+                    autocomplete="off"
+                    spellcheck="false"
+                    class="trace-input w-full min-w-[74px] py-2 px-2.5 text-center font-mono text-xs sm:text-sm text-slate-900 bg-transparent"
+                  />
+                </td>
+              `;
+            }).join('')}
+          </tr>
+        `;
+      });
+
+      el.traceTableBody.innerHTML = bodyHTML;
+
+      // Attach input & keyboard listeners
+      const inputs = el.traceTableBody.querySelectorAll('.trace-input');
+      inputs.forEach(input => {
+        input.addEventListener('input', (e) => {
+          const r = Number(e.target.dataset.row);
+          const colName = e.target.dataset.colname;
+          state.userRows[r][colName] = e.target.value;
+          // Clear previous validation coloring when edited
+          e.target.classList.remove('bg-emerald-50', 'text-emerald-900', 'bg-amber-50', 'text-amber-900', 'bg-rose-50', 'text-rose-900', 'font-bold');
+        });
+
+        input.addEventListener('keydown', handleCellKeyDown);
+      });
+    }
+
+    function escapeAttr(str) {
+      return String(str).replace(/"/g, '&quot;');
+    }
+
+    function handleCellKeyDown(e) {
+      const r = Number(e.target.dataset.row);
+      const c = Number(e.target.dataset.col);
+      const prob = PROBLEMS[state.currentProblemIndex];
+      const maxR = state.userRows.length - 1;
+      const maxC = prob.columns.length - 1;
+
+      if (e.key === 'ArrowDown' || (e.key === 'Enter' && !e.shiftKey)) {
+        e.preventDefault();
+        if (r < maxR) {
+          focusCell(r + 1, c);
+        } else if (e.key === 'Enter') {
+          addTraceRow();
+          focusCell(r + 1, c);
+        }
+      } else if (e.key === 'ArrowUp' || (e.key === 'Enter' && e.shiftKey)) {
+        e.preventDefault();
+        if (r > 0) focusCell(r - 1, c);
+      } else if (e.key === 'ArrowRight' && e.target.selectionStart === e.target.value.length) {
+        if (c < maxC) {
+          e.preventDefault();
+          focusCell(r, c + 1);
+        }
+      } else if (e.key === 'ArrowLeft' && e.target.selectionStart === 0) {
+        if (c > 0) {
+          e.preventDefault();
+          focusCell(r, c - 1);
+        }
+      }
+    }
+
+    function focusCell(r, c) {
+      const target = el.traceTableBody.querySelector(`input[data-row="${r}"][data-col="${c}"]`);
+      if (target) {
+        target.focus();
+        target.select();
+      }
+    }
+
+    function addTraceRow() {
+      const prob = PROBLEMS[state.currentProblemIndex];
+      const newRow = {};
+      prob.columns.forEach(c => { newRow[c] = ''; });
+      state.userRows.push(newRow);
+      renderTraceTable();
+    }
+
+    function removeTraceRow() {
+      if (state.userRows.length <= 1) {
+        showToast('At least 1 execution row must remain in the trace table.');
+        return;
+      }
+      state.userRows.pop();
+      renderTraceTable();
+    }
+
+    // ----------------------------------------------------------------------------
+    // 7. INTELLIGENT CIE 9618 GRADING & DIAGNOSTIC ENGINE
+    // ----------------------------------------------------------------------------
+    function normalizeCell(raw) {
+      return String(raw ?? '').trim();
+    }
+
+    function evaluateTraceCell(userRaw, expectedRaw) {
+      const u = normalizeCell(userRaw);
+      const e = normalizeCell(expectedRaw);
+
+      // Case 1: Both blank
+      if (u === '' && e === '') {
+        return { status: 'exact', points: 1 };
+      }
+
+      // Case 2: Exact match
+      if (u === e) {
+        return { status: 'exact', points: 1 };
+      }
+
+      // Case 3: Boolean case insensitivity (true vs TRUE)
+      if ((e === 'TRUE' || e === 'FALSE') && u.toUpperCase() === e) {
+        return {
+          status: 'format',
+          points: 0.85,
+          tip: `Boolean values in CIE 9618 should be uppercase (${e}).`
+        };
+      }
+
+      // Case 4: String quotes check (e.g. expected "BD6" or "B", user typed BD6 or 'B')
+      if (e.startsWith('"') && e.endsWith('"')) {
+        const inner = e.slice(1, -1);
+        if (u === inner || u === `'${inner}'`) {
+          return {
+            status: 'format',
+            points: 0.85,
+            tip: `Value "${inner}" is right, but CIE convention encloses strings in double quotes: ${e}.`
+          };
+        }
+      }
+
+      // Case 5: Numeric equivalence (e.g. 5.0 vs 5)
+      if (e !== '' && u !== '' && !isNaN(Number(e)) && !isNaN(Number(u)) && Number(e) === Number(u)) {
+        return {
+          status: 'format',
+          points: 0.85,
+          tip: `Numeric value matches, though integer representation ${e} is expected.`
+        };
+      }
+
+      return { status: 'wrong', points: 0 };
+    }
+
+    function checkUserTrace() {
+      stopVisualiserPlayback();
+      const prob = PROBLEMS[state.currentProblemIndex];
+      const expected = prob.expectedRows;
+
+      // Trim trailing completely empty user rows beyond expected length
+      let effectiveUserRows = [...state.userRows];
+      while (
+        effectiveUserRows.length > expected.length &&
+        Object.values(effectiveUserRows[effectiveUserRows.length - 1]).every(v => v.trim() === '')
+      ) {
+        effectiveUserRows.pop();
+      }
+
+      const maxRows = Math.max(expected.length, effectiveUserRows.length);
+      let totalCells = 0;
+      let earnedPoints = 0;
+      const diagnostics = [];
+
+      for (let r = 0; r < maxRows; r++) {
+        const expRow = expected[r];
+        const usrRow = effectiveUserRows[r];
+
+        if (!expRow && usrRow) {
+          // Extra unnecessary row filled by student
+          const hasData = Object.values(usrRow).some(v => v.trim() !== '');
+          if (hasData) {
+            totalCells += prob.columns.length;
+            diagnostics.push({
+              type: 'wrong',
+              label: `Extra Row ${r + 1}`,
+              message: `The algorithm terminates after ${expected.length} execution rows. Row ${r + 1} should not exist.`
+            });
+            // Highlight inputs in extra row
+            prob.columns.forEach((_, cIdx) => {
+              const inp = el.traceTableBody.querySelector(`input[data-row="${r}"][data-col="${cIdx}"]`);
+              if (inp && inp.value.trim() !== '') {
+                inp.classList.add('bg-rose-50', 'text-rose-900', 'font-bold');
+              }
+            });
+          }
+          continue;
+        }
+
+        if (expRow && !usrRow) {
+          // Missing required row
+          totalCells += prob.columns.length;
+          diagnostics.push({
+            type: 'wrong',
+            label: `Missing Row ${r + 1}`,
+            message: `Your trace table stopped too early. Add another row to complete all ${expected.length} iterations.`
+          });
+          continue;
+        }
+
+        // Compare each column in row r
+        prob.columns.forEach((col, cIdx) => {
+          const expVal = expRow[col] ?? '';
+          const usrVal = usrRow[col] ?? '';
+          const inp = el.traceTableBody.querySelector(`input[data-row="${r}"][data-col="${cIdx}"]`);
+
+          // Only count non-blank expected cells OR cells where student typed something wrong
+          const isRelevant = expVal !== '' || usrVal.trim() !== '';
+          if (!isRelevant) return;
+
+          totalCells += 1;
+          const res = evaluateCell(usrVal, expVal);
+          earnedPoints += res.points;
+
+          if (inp) {
+            inp.classList.remove('bg-emerald-50', 'text-emerald-900', 'bg-amber-50', 'text-amber-900', 'bg-rose-50', 'text-rose-900', 'font-bold');
+            if (res.status === 'exact') {
+              inp.classList.add('bg-emerald-50', 'text-emerald-900', 'font-bold');
+            } else if (res.status === 'format') {
+              inp.classList.add('bg-amber-50', 'text-amber-900', 'font-bold');
+              diagnostics.push({
+                type: 'format',
+                label: `Row ${r + 1}, ${col}`,
+                message: res.tip
+              });
+            } else {
+              inp.classList.add('bg-rose-50', 'text-rose-900', 'font-bold');
+              const customHint = prob.cellHints[`${r}-${col}`];
+              const displayUsr = usrVal.trim() === '' ? '(blank)' : usrVal.trim();
+              const displayExp = expVal === '' ? '(blank — unchanged)' : expVal;
+              diagnostics.push({
+                type: 'wrong',
+                label: `Row ${r + 1}, ${col}`,
+                message: `You entered <strong>${escapeHTML(displayUsr)}</strong>, expected <strong>${escapeHTML(displayExp)}</strong>.${customHint ? ' <em>Hint: ' + customHint + '</em>' : ''}`
+              });
+            }
+          }
+        });
+      }
+
+      const accuracy = totalCells > 0 ? Math.round((earnedPoints / totalCells) * 100) : 0;
+
+      // Persist best score
+      const prevBest = state.progress[prob.id] || 0;
+      if (accuracy > prevBest) {
+        state.progress[prob.id] = accuracy;
+        saveProgress();
+        initProblemSelector();
+        el.problemSelect.value = state.currentProblemIndex;
+      }
+
+      renderFeedbackPanel(accuracy, diagnostics);
+    }
+
+    function escapeHTML(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function renderFeedbackPanel(accuracy, diagnostics) {
+      const prob = PROBLEMS[state.currentProblemIndex];
+      el.feedbackPanel.classList.remove('hidden');
+
+      el.scoreCircle.textContent = `${accuracy}%`;
+      if (accuracy === 100) {
+        el.scoreCircle.className = 'w-12 h-12 rounded-2xl flex items-center justify-center font-bold text-base bg-emerald-100 text-emerald-800 border border-emerald-300';
+        el.feedbackHeading.textContent = 'Full Marks! Exam-Ready Trace Table';
+        el.feedbackSummary.textContent = `Every value in "${prob.title}" matches the CIE 9618 mark scheme.`;
+      } else if (accuracy >= 75) {
+        el.scoreCircle.className = 'w-12 h-12 rounded-2xl flex items-center justify-center font-bold text-base bg-indigo-100 text-indigo-800 border border-indigo-300';
+        el.feedbackHeading.textContent = 'Strong Attempt — Review Highlighted Cells';
+        el.feedbackSummary.textContent = `You scored ${accuracy}%. Check the targeted feedback below to fix minor discrepancies.`;
+      } else {
+        el.scoreCircle.className = 'w-12 h-12 rounded-2xl flex items-center justify-center font-bold text-base bg-rose-100 text-rose-800 border border-rose-300';
+        el.feedbackHeading.textContent = 'Needs Revision — Use the Step Visualiser';
+        el.feedbackSummary.textContent = `You scored ${accuracy}%. Try stepping through the visualiser on the left to trace each variable.`;
+      }
+
+      if (diagnostics.length === 0) {
+        el.diagnosticsList.innerHTML = `
+          <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-medium">
+            No errors or formatting warnings detected. Try moving on to the next problem in the selector above!
+          </div>
+        `;
+      } else {
+        el.diagnosticsList.innerHTML = diagnostics.map(d => {
+          const isWarn = d.type === 'format';
+          return `
+            <div class="p-2.5 rounded-xl border ${isWarn ? 'bg-amber-50/70 border-amber-200 text-amber-900' : 'bg-rose-50/70 border-rose-200 text-rose-900'} flex items-start gap-2.5">
+              <span class="px-2 py-0.5 rounded font-mono text-[11px] font-bold shrink-0 ${isWarn ? 'bg-amber-200/80 text-amber-900' : 'bg-rose-200/80 text-rose-900'}">
+                ${d.label}
+              </span>
+              <span class="leading-snug">${d.message}</span>
+            </div>
+          `;
+        }).join('');
+      }
+
+      el.feedbackPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function fillModelSolution() {
+      stopVisualiserPlayback();
+      const prob = PROBLEMS[state.currentProblemIndex];
+      state.userRows = prob.expectedRows.map(row => ({ ...row }));
+      renderTraceTable();
+
+      // Color all populated cells emerald to show model answer clearly
+      prob.expectedRows.forEach((row, rIdx) => {
+        prob.columns.forEach((col, cIdx) => {
+          const inp = el.traceTableBody.querySelector(`input[data-row="${rIdx}"][data-col="${cIdx}"]`);
+          if (inp && row[col] !== '') {
+            inp.classList.add('bg-emerald-50', 'text-emerald-900', 'font-bold');
+          }
+        });
+      });
+
+      showToast('Model CIE 9618 trace solution populated.');
+    }
+
+    // ----------------------------------------------------------------------------
+    // 8. STEP-BY-STEP VISUALISER & 1-BASED ARRAY POINTER ENGINE
+    // ----------------------------------------------------------------------------
+    function resetVisualiserUI() {
+      const prob = PROBLEMS[state.currentProblemIndex];
+      const steps = prob.visualiserConfig.steps;
+      state.visStepIndex = -1;
+
+      el.stepCounterLabel.textContent = `Ready (0 / ${steps.length})`;
+      el.visExplanationBox.innerHTML = `Click <strong class="text-indigo-700">Step</strong> or <strong class="text-indigo-700">Play Trace</strong> to watch how the algorithm executes line by line and updates 1-based array pointers.`;
+      renderPseudocode(prob, -1);
+      renderMemoryVisualiser(prob.visualiserConfig.arrayName, prob.visualiserConfig.initialArray, {}, {});
+      renderTraceTable();
+    }
+
+    function applyVisualiserStep(stepIdx) {
+      const prob = PROBLEMS[state.currentProblemIndex];
+      const steps = prob.visualiserConfig.steps;
+      if (stepIdx < 0 || stepIdx >= steps.length) return;
+
+      state.visStepIndex = stepIdx;
+      const step = steps[stepIdx];
+
+      // Update counter & narration
+      el.stepCounterLabel.textContent = `Step ${stepIdx + 1} / ${steps.length}`;
+      el.visExplanationBox.innerHTML = `<span class="font-mono text-xs font-bold text-indigo-700 mr-1.5">[Line ${step.line}]</span> ${step.text}`;
+
+      // Highlight active pseudocode line
+      renderPseudocode(prob, step.line);
+
+      // Render 1-based memory boxes + pointers + scalar variables
+      renderMemoryVisualiser(prob.visualiserConfig.arrayName, step.array, step.pointers, step.vars);
+
+      // Ensure trace table has enough rows and progressively sync row highlight
+      if (step.traceRow >= 0) {
+        while (state.userRows.length <= step.traceRow) {
+          const emptyObj = {};
+          prob.columns.forEach(c => { emptyObj[c] = ''; });
+          state.userRows.push(emptyObj);
+        }
+        // Populate the visualized row so learners can follow along
+        state.userRows[step.traceRow] = { ...prob.expectedRows[step.traceRow] };
+      }
+      renderTraceTable();
+
+      if (step.traceRow >= 0) {
+        const activeRowEl = document.getElementById(`trace-row-${step.traceRow}`);
+        if (activeRowEl) {
+          activeRowEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }
+      }
+    }
+
+    function renderMemoryVisualiser(arrayName, arrayValues, pointers, vars) {
+      // Group pointers by 1-based index
+      const pointerMap = {};
+      Object.entries(pointers || {}).forEach(([ptrName, oneBasedIdx]) => {
+        if (!pointerMap[oneBasedIdx]) pointerMap[oneBasedIdx] = [];
+        pointerMap[oneBasedIdx].push(ptrName);
+      });
+
+      const pointerColors = [
+        'bg-indigo-600 text-white',
+        'bg-emerald-600 text-white',
+        'bg-amber-500 text-slate-950',
+        'bg-rose-600 text-white'
+      ];
+      const allPtrNames = Object.keys(pointers || {});
+
+      // Render 1-based array cells
+      const arrayHTML = `
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">${arrayName} (1-Based Memory)</span>
+          </div>
+          <div class="flex flex-wrap gap-2 pt-4">
+            ${arrayValues.map((val, zeroIdx) => {
+              const oneIdx = zeroIdx + 1;
+              const activePtrs = pointerMap[oneIdx] || [];
+              const isPointed = activePtrs.length > 0;
+
+              return `
+                <div class="relative flex flex-col items-center">
+                  <!-- Animated Pointer Badges Above Cell -->
+                  ${isPointed ? `
+                    <div class="pointer-badge absolute -top-5 flex gap-1 z-10">
+                      ${activePtrs.map(pName => {
+                        const cIdx = allPtrNames.indexOf(pName) % pointerColors.length;
+                        return `<span class="px-1.5 py-0.2 rounded text-[10px] font-mono font-bold shadow-xs ${pointerColors[cIdx]}">${pName}</span>`;
+                      }).join('')}
+                    </div>
+                  ` : ''}
+
+                  <!-- 1-Based Index Label -->
+                  <span class="text-[10px] font-mono ${isPointed ? 'text-indigo-700 font-bold' : 'text-slate-400'} mb-0.5">[${oneIdx}]</span>
+
+                  <!-- Memory Slot Box -->
+                  <div class="min-w-[46px] px-2.5 py-1.5 rounded-xl font-mono text-xs font-bold text-center border transition-all ${
+                    isPointed
+                      ? 'bg-indigo-50 border-indigo-500 text-indigo-950 shadow-xs ring-2 ring-indigo-500/20'
+                      : 'bg-slate-50 border-slate-300 text-slate-800'
+                  }">
+                    ${val}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+
+      // Render Scalar Variable Pills
+      const varEntries = Object.entries(vars || {});
+      const varsHTML = varEntries.length > 0 ? `
+        <div class="pt-2 border-t border-slate-100">
+          <span class="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Current Variables</span>
+          <div class="flex flex-wrap gap-1.5">
+            ${varEntries.map(([k, v]) => `
+              <div class="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 overflow-hidden font-mono text-xs">
+                <span class="px-2 py-1 bg-slate-200/70 text-slate-700 font-semibold">${k}</span>
+                <span class="px-2.5 py-1 text-indigo-700 font-bold">${v}</span>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      ` : '';
+
+      el.memoryVisualiserContainer.innerHTML = arrayHTML + varsHTML;
+    }
+
+    function stepForwardVisualiser() {
+      const prob = PROBLEMS[state.currentProblemIndex];
+      const maxSteps = prob.visualiserConfig.steps.length;
+      if (state.visStepIndex + 1 < maxSteps) {
+        applyVisualiserStep(state.visStepIndex + 1);
+      } else {
+        stopVisualiserPlayback();
+      }
+    }
+
+    function stepBackVisualiser() {
+      stopVisualiserPlayback();
+      if (state.visStepIndex > 0) {
+        applyVisualiserStep(state.visStepIndex - 1);
+      } else {
+        resetVisualiserUI();
+      }
+    }
+
+    function togglePlayVisualiser() {
+      if (state.isPlaying) {
+        stopVisualiserPlayback();
+        return;
+      }
+
+      const prob = PROBLEMS[state.currentProblemIndex];
+      if (state.visStepIndex >= prob.visualiserConfig.steps.length - 1) {
+        state.visStepIndex = -1;
+      }
+
+      state.isPlaying = true;
+      el.playBtnText.textContent = 'Pause';
+      el.visPlayBtn.classList.replace('bg-indigo-600', 'bg-amber-600');
+      el.visPlayBtn.classList.replace('hover:bg-indigo-700', 'hover:bg-amber-700');
+
+      stepForwardVisualiser();
+      const intervalMs = Number(el.visSpeedSelect.value) || 1100;
+      state.visTimer = setInterval(() => {
+        const currentProb = PROBLEMS[state.currentProblemIndex];
+        if (state.visStepIndex + 1 < currentProb.visualiserConfig.steps.length) {
+          stepForwardVisualiser();
+        } else {
+          stopVisualiserPlayback();
+        }
+      }, intervalMs);
+    }
+
+    function stopVisualiserPlayback() {
+      state.isPlaying = false;
+      if (state.visTimer) {
+        clearInterval(state.visTimer);
+        state.visTimer = null;
+      }
+      el.playBtnText.textContent = 'Play Trace';
+      el.visPlayBtn.classList.remove('bg-amber-600', 'hover:bg-amber-700');
+      el.visPlayBtn.classList.add('bg-indigo-600', 'hover:bg-indigo-700');
+    }
+
+    // ----------------------------------------------------------------------------
+    // 9. UI HELPERS & EVENT BINDINGS
+    // ----------------------------------------------------------------------------
+    let toastTimeout = null;
+    function showToast(msg) {
+      el.toastMessage.textContent = msg;
+      el.toastBanner.classList.remove('hidden');
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        el.toastBanner.classList.add('hidden');
+      }, 3200);
+    }
+
+    // Event Listeners
+    el.problemSelect.addEventListener('change', (e) => {
+      loadProblem(Number(e.target.value));
+    });
+
+    el.toggleRowHintBtn.addEventListener('click', () => {
+      state.showRowHint = !state.showRowHint;
+      el.rowCountHintBadge.classList.toggle('hidden', !state.showRowHint);
+      el.toggleRowHintBtn.textContent = state.showRowHint ? 'Hide Row Count Hint' : 'Show Row Count Hint';
+    });
+
+    el.addRowBtn.addEventListener('click', addTraceRow);
+    el.removeRowBtn.addEventListener('click', removeTraceRow);
+
+    el.clearTableBtn.addEventListener('click', () => {
+      stopVisualiserPlayback();
+      const prob = PROBLEMS[state.currentProblemIndex];
+      state.userRows = state.userRows.map(() => {
+        const blank = {};
+        prob.columns.forEach(c => { blank[c] = ''; });
+        return blank;
+      });
+      el.feedbackPanel.classList.add('hidden');
+      renderTraceTable();
+      showToast('Trace table entries cleared.');
+    });
+
+    el.revealSolutionBtn.addEventListener('click', fillModelSolution);
+    el.checkTraceBtn.addEventListener('click', checkUserTrace);
+
+    // Visualiser controls
+    el.visResetBtn.addEventListener('click', () => {
+      stopVisualiserPlayback();
+      resetVisualiserUI();
+    });
+    el.visPrevBtn.addEventListener('click', stepBackVisualiser);
+    el.visNextBtn.addEventListener('click', () => {
+      stopVisualiserPlayback();
+      stepForwardVisualiser();
+    });
+    el.visPlayBtn.addEventListener('click', togglePlayVisualiser);
+    el.visSpeedSelect.addEventListener('change', () => {
+      if (state.isPlaying) {
+        stopVisualiserPlayback();
+        togglePlayVisualiser();
+      }
+    });
+
+    // CIE Rules Modal
+    el.openRulesBtn.addEventListener('click', () => el.rulesModal.classList.remove('hidden'));
+    el.closeRulesBtn.addEventListener('click', () => el.rulesModal.classList.add('hidden'));
+    el.closeRulesFooterBtn.addEventListener('click', () => el.rulesModal.classList.add('hidden'));
+    el.rulesModal.addEventListener('click', (e) => {
+      if (e.target === el.rulesModal) el.rulesModal.classList.add('hidden');
+    });
+
+    // Boot Application
+    window.addEventListener('DOMContentLoaded', () => {
+      initProblemSelector();
+      loadProblem(0);
+    });
+  </script>
+</body>
+</html>
