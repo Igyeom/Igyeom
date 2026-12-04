@@ -1318,7 +1318,7 @@
           if (!isRelevant) return;
 
           totalCells += 1;
-          const res = evaluateCell(usrVal, expVal);
+          const res = evaluateTraceCell(usrVal, expVal);
           earnedPoints += res.points;
 
           if (inp) {
